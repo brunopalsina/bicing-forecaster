@@ -43,3 +43,15 @@ Format: `### Title` then one line each for **Context**, **Decision**, **Why**, *
 - Decision: use Open-Meteo (no API key) for Barcelona (`41.3874,2.1686`): hourly `temperature_2m`, `rain`, `wind_speed_10m`. Test with forecast API `past_days=5`; after Bicing collection stops, do a one-time archive backfill for the collected period.
 - Why: free, simple HTTP API; historical archive covers training window; 1-2 months hourly for one location is tiny (~1.4k rows), so no scheduler needed.
 - Consequences: archive has a few-day lag, so recent checks use forecast API; align timezone/hour granularity with Bicing `observed_at`; store raw weather vars and do feature engineering later in `features.py`.
+
+### Data-quality checks before modeling
+- Context: need to trust the 10-minute series before using it for time-based features.
+- Decision: use a local read-only script (`src/data_quality.py`) with SQL/pandas for null/non-numeric checks, timestamp-null checks, interval distributions, and plots saved under gitignored `data/`.
+- Why: the collector writes to Postgres, and a cheap diagnostic loop catches gaps or schema issues early without adding infrastructure.
+- Consequences: local analysis needs `pandas`, `numpy`, `matplotlib`, `sqlalchemy` and `python-dotenv`; no plots are shown inline in WSL, so PNGs are opened with Windows tools.
+
+### Cyclic time-of-day diagnostics
+- Context: station availability appears to have a daily shape, but decimal-hour Pearson correlation is weak and station baselines differ.
+- Decision: convert `observed_at` to Barcelona local time, encode hours as sin/cos harmonics k=1..4, compute averaged within-station correlation matrices, and report both raw and station-day-centered R² as diagnostics.
+- Why: sinusoidal features preserve the 24h cycle, per-station matrices avoid confusing between-station differences with time effects, and station-day centering isolates daily shape from whole-day level shifts.
+- Consequences: these features are computable at serving time, but ~4.8 days is too little to fix a final describing function; final inclusion must be validated on later time blocks after 3-4 weeks of collection.
