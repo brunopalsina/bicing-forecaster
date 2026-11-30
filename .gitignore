@@ -37,3 +37,6 @@ LEARNING_LOG.md
 .idea/
 .vscode/
 .DS_Store
+
+# Local API caches
+.cache.sqlite
